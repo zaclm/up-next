@@ -28,10 +28,10 @@ function useActive() {
   const path = usePathname()
   return {
     path,
-    upNext: path === '/' || /^\/lists\/[^/]+(\/(games|settings).*)?$/.test(path),
+    groups: path === '/' || path.startsWith('/lists') || path.startsWith('/join') || path.startsWith('/friends'),
+    allGroups: path === '/lists' || path.startsWith('/join'),
     score: path.startsWith('/score'),
     library: path.startsWith('/library'),
-    lists: path === '/lists' || path.startsWith('/join') || path.startsWith('/friends'),
     friends: path.startsWith('/friends'),
   }
 }
@@ -41,13 +41,11 @@ export function Sidebar({
   queueCount,
   inviteCount,
   me,
-  firstListId,
 }: {
   lists: ListLink[]
   queueCount: number
   inviteCount: number
   me: { name: string; hue: number; avatarUrl: string | null }
-  firstListId: string | null
 }) {
   const a = useActive()
   const t = useT()
@@ -65,9 +63,9 @@ export function Sidebar({
       </Link>
 
       <nav aria-label={t.nav.main} className="flex flex-col gap-0.5">
-        <Link href={firstListId ? `/lists/${firstListId}` : '/lists'} className={item(a.upNext)} aria-current={a.upNext ? 'page' : undefined}>
-          <Icon.next size={18} className="rtl:-scale-x-100" />
-          {t.nav.upNext}
+        <Link href="/lists" className={item(a.allGroups)} aria-current={a.allGroups ? 'page' : undefined}>
+          <Icon.people size={18} />
+          {t.nav.lists}
         </Link>
         <Link href="/score" className={item(a.score)} aria-current={a.score ? 'page' : undefined}>
           <Icon.star size={18} />
@@ -140,44 +138,27 @@ export function Sidebar({
 export function BottomNav({
   queueCount,
   inviteCount,
-  firstListId,
   lists,
 }: {
   queueCount: number
   inviteCount: number
-  firstListId: string | null
   lists: ListLink[]
 }) {
   const a = useActive()
   const t = useT()
   const newFor = useNewCounts(lists, a.path)
   const newTotal = lists.reduce((n, l) => n + newFor(l), 0)
+  // In one group only, there's nothing to choose: go straight to it (unless an invite waits).
+  const groupsHref = lists.length === 1 && inviteCount === 0 ? `/lists/${lists[0].id}` : '/lists'
   const tab = (on: boolean) =>
     cx('relative flex min-h-[52px] flex-col items-center justify-center gap-1 text-xs', on ? 'font-semibold text-ink' : 'text-muted')
   return (
     <nav
       aria-label={t.nav.main}
-      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-line bg-nav px-2 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t border-line bg-nav px-2 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] lg:hidden"
     >
-      <Link href={firstListId ? `/lists/${firstListId}` : '/lists'} className={tab(a.upNext)} aria-current={a.upNext ? 'page' : undefined}>
-        <Icon.next size={22} className={cx('rtl:-scale-x-100', a.upNext && 'text-accent')} />
-        {t.nav.upNext}
-      </Link>
-      <Link href="/score" className={tab(a.score)} aria-current={a.score ? 'page' : undefined}>
-        <Icon.star size={22} className={a.score ? 'text-accent' : undefined} />
-        {t.nav.toScore}
-        {queueCount > 0 && (
-          <span className="absolute top-0.5 start-[calc(50%+6px)] flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent px-1 text-[11px] font-bold text-ground">
-            {queueCount}
-          </span>
-        )}
-      </Link>
-      <Link href="/library" className={tab(a.library)} aria-current={a.library ? 'page' : undefined}>
-        <Icon.library size={22} className={a.library ? 'text-accent' : undefined} />
-        {t.nav.libraryShort}
-      </Link>
-      <Link href="/lists" className={tab(a.lists)} aria-current={a.lists ? 'page' : undefined}>
-        <Icon.people size={22} className={a.lists ? 'text-accent' : undefined} />
+      <Link href={groupsHref} className={tab(a.groups)} aria-current={a.groups ? 'page' : undefined}>
+        <Icon.people size={22} className={a.groups ? 'text-accent' : undefined} />
         {t.nav.lists}
         {inviteCount > 0 ? (
           <span
@@ -196,6 +177,19 @@ export function BottomNav({
             </span>
           )
         )}
+      </Link>
+      <Link href="/score" className={tab(a.score)} aria-current={a.score ? 'page' : undefined}>
+        <Icon.star size={22} className={a.score ? 'text-accent' : undefined} />
+        {t.nav.toScore}
+        {queueCount > 0 && (
+          <span className="absolute top-0.5 start-[calc(50%+6px)] flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent px-1 text-[11px] font-bold text-ground">
+            {queueCount}
+          </span>
+        )}
+      </Link>
+      <Link href="/library" className={tab(a.library)} aria-current={a.library ? 'page' : undefined}>
+        <Icon.library size={22} className={a.library ? 'text-accent' : undefined} />
+        {t.nav.libraryShort}
       </Link>
     </nav>
   )

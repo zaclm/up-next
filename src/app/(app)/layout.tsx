@@ -17,11 +17,10 @@ async function Chrome() {
     image_version: l.image_version,
     new_count: l.new_count,
   }))
-  const firstListId = lists[0]?.id ?? null
   return (
     <>
-      <Sidebar lists={links} queueCount={queue.length} inviteCount={invites.length} me={me} firstListId={firstListId} />
-      <BottomNav queueCount={queue.length} inviteCount={invites.length} firstListId={firstListId} lists={links} />
+      <Sidebar lists={links} queueCount={queue.length} inviteCount={invites.length} me={me} />
+      <BottomNav queueCount={queue.length} inviteCount={invites.length} lists={links} />
     </>
   )
 }

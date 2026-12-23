@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState, useTransition } from 'react'
-import { clearListImage, markListSeen, setListImage } from '@/app/actions'
+import { useRef, useState, useTransition } from 'react'
+import { clearListImage, setListImage } from '@/app/actions'
 import { ListIcon } from './list-icon'
 import { Icon, btn, cx } from './ui'
 import { useT } from '@/i18n/client'
@@ -100,12 +100,4 @@ export function ListPictureEditor({ listId, name, version }: { listId: string; n
       />
     </div>
   )
-}
-
-/** Tells the server you've opened this list, so its new games stop being new next time. */
-export function MarkListSeen({ listId }: { listId: string }) {
-  useEffect(() => {
-    void markListSeen(listId)
-  }, [listId])
-  return null
 }

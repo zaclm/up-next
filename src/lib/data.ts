@@ -1,6 +1,6 @@
 import 'server-only'
 import { notFound, redirect } from 'next/navigation'
-import { asUser, isPostgresError } from './db'
+import { asUser, isPostgresError, type Tx } from './db'
 import { requireMe } from './auth'
 import type { Board, Connections, FriendSuggestion, Library, ListGame, ListInvite, ListSummary, QueueItem, SteamNudge } from './types'
 
@@ -22,12 +22,49 @@ async function read<T>(fn: () => Promise<T>): Promise<T> {
 export async function getBoard(listId: string): Promise<Board> {
   if (!UUID.test(listId)) notFound()
   const me = await requireMe(`/lists/${listId}`)
+  return read(() => asUser(me.id, (tx) => readBoard(tx, listId)))
+}
+
+async function readBoard(tx: Tx, listId: string): Promise<Board> {
+  const [row] = await tx<{ b: Board }[]>`select public.list_board(${listId}::uuid) as b`
+  return row.b
+}
+
+/**
+ * The board plus its pulse, for the open group page. The pulse is read first: a change that
+ * lands between the two reads makes the next check differ, so it can't be missed.
+ */
+export async function getLiveBoard(listId: string): Promise<{ board: Board; pulse: string }> {
+  if (!UUID.test(listId)) notFound()
+  const me = await requireMe(`/lists/${listId}`)
   return read(() =>
     asUser(me.id, async (tx) => {
-      const [row] = await tx<{ b: Board }[]>`select public.list_board(${listId}::uuid) as b`
-      return row.b
+      const pulse = await listPulse(tx, listId)
+      return { board: await readBoard(tx, listId), pulse }
     }),
   )
+}
+
+/**
+ * A short fingerprint of everything the group page shows: games, scores, members, settings.
+ * An open page asks for it every few seconds and reloads only when it changed. It says that
+ * something changed, never what, so it gives no score away. Members only.
+ */
+export async function listPulse(tx: Tx, listId: string): Promise<string> {
+  await tx`select public.require_member(${listId}::uuid)`
+  const [row] = await tx<{ v: string }[]>`
+    select md5(concat_ws('|',
+      (select concat_ws(':', l.name, l.playable_only, l.image_updated_at) from public.lists l where l.id = ${listId}::uuid),
+      (select concat_ws(':', count(*), max(m.joined_at)) from public.list_members m where m.list_id = ${listId}::uuid),
+      (select string_agg(concat_ws(':', g.game_id, g.status, g.added_at, g.played_at), ',' order by g.game_id)
+         from public.list_games g where g.list_id = ${listId}::uuid),
+      (select concat_ws(':', count(*), max(u.updated_at))
+         from public.list_games g
+         join public.list_members m on m.list_id = g.list_id
+         join public.user_games u on u.user_id = m.user_id and u.game_id = g.game_id
+        where g.list_id = ${listId}::uuid)
+    )) as v`
+  return row.v
 }
 
 export async function getListGame(listId: string, gameId: string): Promise<ListGame> {

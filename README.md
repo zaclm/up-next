@@ -46,6 +46,7 @@ npm run dev        # http://localhost:3000
 npm run typecheck
 npm run db:test             # rule checks: math, threshold, blind scoring, playable filter, permissions, search, pictures
 npm run test:search         # search ranking: typos, partial words, DLC below games, merging Steam/IGDB results
+npm run test:chat           # the group chat: order, names, bulk adds folded into one message, days
 npm run build && npm start  # then, in another terminal:
 npm run db:reset && npm run e2e   # clicks through the app as Zac and Mehdi; screenshots go to e2e/shots/
 ```
@@ -151,12 +152,14 @@ Discord doesn't let apps read friends lists. Instead, on Find friends a player c
 | `supabase/migrations/` | Tables, row-level security and every rule as a Postgres function (`list_board`, `save_score`, `join_list`, …) |
 | `db/tests/rules.sql` | Rule tests |
 | `db/dev/` | Local-only auth stand-in and sample data |
-| `src/app/(app)/` | Screens: lists, a list's board, game page, library, To score, account |
+| `src/app/(app)/` | Screens: groups, a group's chat and scoreboard, game page, library, To score, account |
 | `src/app/actions.ts` | Server actions; each one runs its database function as the signed-in player |
 | `src/lib/db.ts` | `asUser()` sets the player for a transaction, so `auth.uid()` works inside the SQL functions |
 | `src/lib/igdb.ts` | Game catalog search |
 | `src/proxy.ts` | Keeps the Supabase session fresh and sends signed-out visitors to `/login` |
 | `src/i18n/` | Languages: English (`messages/en.ts`, the source), French and Arabic. TypeScript checks every language has every message |
+| `src/lib/thread.ts`, `src/components/group-chat.tsx` | The group chat, built from what `list_board` returns, so blind scoring holds there too |
+| `src/components/live.tsx` | Keeps an open group current: asks `/api/lists/<id>/pulse` every 8 seconds and reloads only when something changed |
 | `src/lib/connect/` | Steam sign-in check, Steam Web API, Discord servers |
 | `e2e/flow.mjs` | Browser test of the main journey, including Steam, Discord, invites, Arabic (right to left) and French |
 | `e2e/mock-services.mjs` | Fake Steam and Discord for that test (`npm run build && npm run e2e:serve`, then `npm run e2e`) |
