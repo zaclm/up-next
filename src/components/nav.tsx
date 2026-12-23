@@ -155,7 +155,7 @@ export function BottomNav({
   return (
     <nav
       aria-label={t.nav.main}
-      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t border-line bg-nav px-2 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] lg:hidden"
+      className="hide-on-keyboard fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t border-line bg-nav px-2 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] lg:hidden"
     >
       <Link href={groupsHref} className={tab(a.groups)} aria-current={a.groups ? 'page' : undefined}>
         <Icon.people size={22} className={a.groups ? 'text-accent' : undefined} />

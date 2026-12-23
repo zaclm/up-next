@@ -82,12 +82,12 @@ export function SectionHeading({ id, title, note, action }: { id?: string; title
 
 export const btn = {
   primary:
-    'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 font-semibold text-ground transition-colors hover:bg-accent-hover disabled:bg-active disabled:text-muted lg:min-h-10 lg:rounded-[10px]',
+    'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 font-semibold text-ground transition active:scale-[0.98] hover:bg-accent-hover disabled:bg-active disabled:text-muted lg:min-h-10 lg:rounded-[10px]',
   secondary:
     'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-active px-4 font-medium text-ink transition-colors hover:bg-[#343843] disabled:text-muted lg:min-h-10 lg:rounded-[10px]',
   // The "Score" call to action in lists of games: same look on every row, readable on dark.
   score:
-    'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-accent-tint px-4 font-semibold text-accent transition-colors hover:bg-accent hover:text-ground lg:min-h-9 lg:rounded-[10px]',
+    'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-accent-tint px-4 font-semibold text-accent transition active:scale-[0.96] hover:bg-accent hover:text-ground lg:min-h-9 lg:rounded-[10px]',
   outline:
     'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line-strong px-4 font-medium text-ink transition-colors hover:bg-surface lg:min-h-9 lg:rounded-lg',
   ghost: 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-muted transition-colors hover:text-ink lg:min-h-9',
@@ -162,6 +162,7 @@ export const Icon = {
     </>,
   ),
   back: icon(<path d="M15 6l-6 6 6 6" />, { strokeWidth: 2 }),
+  send: icon(<path d="M4 12l16-8-5 16-3.5-6.5zM11.5 13.5L20 4" />, { strokeWidth: 2 }),
   close: icon(<path d="M6 6l12 12M18 6L6 18" />, { strokeWidth: 2 }),
   chevronDown: icon(<path d="M6 9l6 6 6-6" />, { strokeWidth: 2 }),
   chevronUp: icon(<path d="M6 15l6-6 6 6" />, { strokeWidth: 2 }),

@@ -40,6 +40,11 @@ const SQL_MESSAGES: Record<string, ErrorKey> = {
   'Connect Steam first': 'connectSteamFirst',
   'That Steam account is already connected to another player': 'steamTaken',
   'You can only invite friends you can see here': 'cantInvite',
+  'Write something first': 'emptyMessage',
+  'A message can be up to 500 characters': 'longMessage',
+  'That is a lot of messages at once': 'slowDown',
+  'Message not found': 'messageGone',
+  'Only the person who wrote it can delete it': 'notYourMessage',
 }
 
 async function fail(key: ErrorKey): Promise<{ ok: false; error: string }> {
@@ -219,6 +224,28 @@ export async function markListSeen(listId: string): Promise<void> {
   })
 }
 
+// ----- Chat ----------------------------------------------------------------------------------
+
+export async function sendMessage(listId: string, body: string): Promise<Result> {
+  if (!UUID.test(listId)) return fail('badRequest')
+  const res = await run(async (tx) => {
+    await tx`select public.send_message(${listId}::uuid, ${String(body).slice(0, 2000)})`
+    return null
+  })
+  if (res.ok) refresh()
+  return res
+}
+
+export async function deleteMessage(messageId: number): Promise<Result> {
+  if (!Number.isSafeInteger(messageId)) return fail('badRequest')
+  const res = await run(async (tx) => {
+    await tx`select public.delete_message(${messageId}::bigint)`
+    return null
+  })
+  if (res.ok) refresh()
+  return res
+}
+
 // ----- Games in lists ----------------------------------------------------------------------
 
 export async function addGamesToLists(gameIds: number[], listIds: string[]): Promise<Result<number>> {
@@ -376,6 +403,82 @@ export async function addGameToLibrary(input: {
   })
   if (res.ok) refresh()
   return res
+}
+
+/**
+ * "Add a game" inside a group's chat. A game you already scored keeps your score, After
+ * included; otherwise your Before score is saved with it. Categories you pick are added to
+ * the ones the game already has.
+ */
+export async function addGameToGroup(input: {
+  listId: string
+  gameId: number | null
+  igdbId: number | null
+  steamAppid: number | null
+  title: string
+  coverUrl: string | null
+  coverFallback: string | null
+  genres: string[]
+  releaseYear: number | null
+  before: number | null
+  canPlay: boolean
+  categoryIds: number[]
+  newCategories: string[]
+  otherListIds: string[]
+}): Promise<Result> {
+  let before: number | null
+  try {
+    before = score(input.before)
+  } catch {
+    return fail('scoreRange')
+  }
+  const title = input.title.trim()
+  if (!title) return fail('needName')
+  if (!UUID.test(input.listId)) return fail('badRequest')
+  const steamAppid = Number.isSafeInteger(input.steamAppid) && input.steamAppid! > 0 ? input.steamAppid! : null
+  const coverUrl = await workingCover(allowedCover(input.coverUrl), allowedCover(input.coverFallback), steamAppid)
+
+  const res = await run(async (tx, me) => {
+    let gameId = input.gameId
+    if (gameId) {
+      await tx`select public.fill_game_details(${gameId}::bigint, ${coverUrl}, ${input.igdbId}::bigint, ${steamAppid}::bigint)`
+    } else {
+      const [g] = await tx<{ id: string }[]>`
+        select public.upsert_game(${title}, ${input.igdbId}::bigint, ${coverUrl},
+          ${input.genres.slice(0, 5).map(String)}::text[], ${input.releaseYear}::smallint, ${steamAppid}::bigint) as id`
+      gameId = Number(g.id)
+    }
+    await tx`select public.require_member(${input.listId}::uuid)`
+    const [there] = await tx`select 1 from public.list_games where list_id = ${input.listId}::uuid and game_id = ${gameId}::bigint`
+    if (there) return 'there' as const
+
+    const [scored] = await tx`
+      select 1 from public.user_games
+      where user_id = ${me.id}::uuid and game_id = ${gameId}::bigint and (before_score is not null or after_score is not null)`
+    if (!scored) {
+      if (before === null) return 'unscored' as const
+      await tx`select public.save_score(${gameId}::bigint, ${before}::numeric, null, ${input.canPlay})`
+    }
+
+    const picked = ids(input.categoryIds)
+    for (const name of input.newCategories.map((n) => n.trim()).filter(Boolean).slice(0, 5)) {
+      const [c] = await tx<{ id: string }[]>`select public.create_category(${name}) as id`
+      picked.push(Number(c.id))
+    }
+    if (picked.length) {
+      const had = await tx<{ id: string }[]>`
+        select c.id from public.category_games cg join public.categories c on c.id = cg.category_id
+        where c.owner_id = ${me.id}::uuid and cg.game_id = ${gameId}::bigint`
+      await tx`select public.set_game_categories(${gameId}::bigint, ${[...had.map((c) => Number(c.id)), ...picked]}::bigint[])`
+    }
+    await tx`select public.add_games_to_lists(${[gameId]}::bigint[], ${[input.listId, ...uuids(input.otherListIds)]}::uuid[])`
+    return 'added' as const
+  })
+  if (!res.ok) return res
+  if (res.data === 'there') return fail('alreadyInGroup')
+  if (res.data === 'unscored') return fail('giveBefore')
+  refresh()
+  return { ok: true, data: null }
 }
 
 export async function setGameCategories(gameId: number, categoryIds: number[], newCategories: string[] = []): Promise<Result> {

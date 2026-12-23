@@ -46,7 +46,7 @@ npm run dev        # http://localhost:3000
 npm run typecheck
 npm run db:test             # rule checks: math, threshold, blind scoring, playable filter, permissions, search, pictures
 npm run test:search         # search ranking: typos, partial words, DLC below games, merging Steam/IGDB results
-npm run test:chat           # the group chat: order, names, bulk adds folded into one message, days
+npm run test:chat           # the group chat: order, names, bulk adds folded into one message, texts, links, days
 npm run build && npm start  # then, in another terminal:
 npm run db:reset && npm run e2e   # clicks through the app as Zac and Mehdi; screenshots go to e2e/shots/
 ```
@@ -159,6 +159,8 @@ Discord doesn't let apps read friends lists. Instead, on Find friends a player c
 | `src/proxy.ts` | Keeps the Supabase session fresh and sends signed-out visitors to `/login` |
 | `src/i18n/` | Languages: English (`messages/en.ts`, the source), French and Arabic. TypeScript checks every language has every message |
 | `src/lib/thread.ts`, `src/components/group-chat.tsx` | The group chat, built from what `list_board` returns, so blind scoring holds there too |
+| `src/components/add-game-sheet.tsx`, `score-sheet.tsx` | Adding and scoring a game without leaving the chat |
+| `src/components/keyboard.tsx` | Keeps the chat and the panels above a phone's keyboard |
 | `src/components/live.tsx` | Keeps an open group current: asks `/api/lists/<id>/pulse` every 8 seconds and reloads only when something changed |
 | `src/lib/connect/` | Steam sign-in check, Steam Web API, Discord servers |
 | `e2e/flow.mjs` | Browser test of the main journey, including Steam, Discord, invites, Arabic (right to left) and French |

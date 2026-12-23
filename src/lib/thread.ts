@@ -1,4 +1,4 @@
-import type { Board, BoardCard } from './types'
+import type { Board, BoardCard, ChatMessage } from './types'
 
 // The group chat, built from the board the database already returns. Scores in it are the
 // ones list_board let through, so blind scoring holds here exactly as on the scoreboard.
@@ -26,15 +26,20 @@ export type ThreadGame = {
 export type ThreadItem =
   | { kind: 'game'; key: string; at: string; by: ThreadAuthor; game: ThreadGame }
   | { kind: 'played'; key: string; at: string; id: number; title: string }
+  | { kind: 'text'; key: string; at: string; by: ThreadAuthor; id: number; body: string; is_new: boolean; can_delete: boolean }
 
-/** What the chat shows, in order: single games, games added in one go, "played together" lines. */
+/** What the chat shows, in order: single games, games added in one go, texts, "played together" lines. */
 export type ThreadRow =
+  | { kind: 'text'; key: string; at: string; by: ThreadAuthor; id: number; body: string; is_new: boolean; can_delete: boolean; first: boolean }
   | { kind: 'game'; key: string; at: string; by: ThreadAuthor; game: ThreadGame; first: boolean }
   | { kind: 'pack'; key: string; at: string; by: ThreadAuthor; games: ThreadGame[]; first: boolean }
   | { kind: 'played'; key: string; at: string; id: number; title: string }
 
-/** Every game in the group once, oldest first, plus a line for each game played together. */
-export function threadItems(board: Pick<Board, 'members' | 'ranked' | 'waiting' | 'blocked' | 'needs_score' | 'played'>): ThreadItem[] {
+/** Every game in the group once, oldest first, with the messages and a line for each game played together. */
+export function threadItems(
+  board: Pick<Board, 'members' | 'ranked' | 'waiting' | 'blocked' | 'needs_score' | 'played'>,
+  messages: ChatMessage[] = [],
+): ThreadItem[] {
   const people = new Map(board.members.map((m) => [m.id, m]))
   const seen = new Set<number>()
   const items: ThreadItem[] = []
@@ -81,11 +86,24 @@ export function threadItems(board: Pick<Board, 'members' | 'ranked' | 'waiting' 
   add(board.blocked, 'blocked')
   add(board.played, 'played')
 
+  for (const m of messages) {
+    items.push({
+      kind: 'text',
+      key: `m${m.id}`,
+      at: m.at,
+      by: { id: m.user_id, name: m.name, hue: m.hue, avatar_url: m.avatar_url, is_me: m.is_me },
+      id: m.id,
+      body: m.body,
+      is_new: m.is_new,
+      can_delete: m.can_delete,
+    })
+  }
+
   return items.sort((a, b) => time(a.at) - time(b.at) || rank(a) - rank(b) || idOf(a) - idOf(b))
 }
 
 const time = (iso: string) => new Date(iso).getTime()
-const rank = (i: ThreadItem) => (i.kind === 'game' ? 0 : 1)
+const rank = (i: ThreadItem) => (i.kind === 'game' ? 0 : i.kind === 'text' ? 1 : 2)
 const idOf = (i: ThreadItem) => (i.kind === 'game' ? i.game.id : i.id)
 const sameAuthor = (a: ThreadAuthor, b: ThreadAuthor) => (a.id !== null || b.id !== null ? a.id === b.id : a.name === b.name)
 
@@ -109,13 +127,20 @@ export function threadRows(items: ThreadItem[]): ThreadRow[] {
       i++
       continue
     }
+    const named = (at: number) => !last || !sameAuthor(last.by, it.by) || at - last.at > NAME_AGAIN_MS
+    if (it.kind === 'text') {
+      rows.push({ ...it, first: named(time(it.at)) })
+      last = { by: it.by, at: time(it.at) }
+      i++
+      continue
+    }
     const burst = [it]
     let next = items[i + 1]
     while (next && next.kind === 'game' && sameAuthor(next.by, it.by) && time(next.at) - time(burst[burst.length - 1].at) <= BURST_MS) {
       burst.push(next)
       next = items[i + burst.length]
     }
-    const first = !last || !sameAuthor(last.by, it.by) || time(it.at) - last.at > NAME_AGAIN_MS
+    const first = named(time(it.at))
     if (burst.length >= PACK_FROM) {
       rows.push({ kind: 'pack', key: `b${it.game.id}`, at: it.at, by: it.by, games: burst.map((b) => b.game), first })
     } else {
@@ -130,4 +155,32 @@ export function threadRows(items: ThreadItem[]): ThreadRow[] {
 /** Calendar day in a time zone, as YYYY-MM-DD, to split the chat into days. */
 export function dayKey(ms: number, timeZone: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms)
+}
+
+/** Whether a row holds anything a friend added or wrote since you last looked. */
+export function isNewRow(r: ThreadRow): boolean {
+  if (r.kind === 'text') return r.is_new
+  if (r.kind === 'game') return r.game.is_new
+  return r.kind === 'pack' && r.games.some((g) => g.is_new)
+}
+
+/** Splits a message into plain text and web links (http and https only). */
+export function linkParts(body: string): { text: string; href: string | null }[] {
+  const parts: { text: string; href: string | null }[] = []
+  let at = 0
+  for (const m of body.matchAll(/https?:\/\/[^\s<>"']+/gi)) {
+    // Punctuation right after a link belongs to the sentence, not the address.
+    const raw = m[0].replace(/[.,!?;:)\]}»…،؟]+$/u, '')
+    let href: string
+    try {
+      href = new URL(raw).toString()
+    } catch {
+      continue
+    }
+    if (m.index > at) parts.push({ text: body.slice(at, m.index), href: null })
+    parts.push({ text: raw, href })
+    at = m.index + raw.length
+  }
+  if (at < body.length) parts.push({ text: body.slice(at), href: null })
+  return parts
 }

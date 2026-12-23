@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { BottomNav, Sidebar } from '@/components/nav'
+import { KeyboardWatcher } from '@/components/keyboard'
 import { requireMe } from '@/lib/auth'
 import { getInvites, getMyLists, getQueue } from '@/lib/data'
 import { PageSkeleton } from '@/components/skeletons'
@@ -15,7 +16,7 @@ async function Chrome() {
     name: l.name,
     needs_score: l.needs_score,
     image_version: l.image_version,
-    new_count: l.new_count,
+    new_count: l.new_count + l.new_messages,
   }))
   return (
     <>
@@ -40,10 +41,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       }
     >
       <LocaleRoot className="flex min-h-dvh">
+        <KeyboardWatcher />
         <Suspense fallback={sidebarPlaceholder}>
           <Chrome />
         </Suspense>
-        <div className="min-w-0 flex-1 pb-[96px] lg:pb-0">
+        <div className="min-w-0 flex-1 pt-[env(safe-area-inset-top)] pb-[96px] lg:pb-0">
           <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
         </div>
       </LocaleRoot>

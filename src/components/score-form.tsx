@@ -6,7 +6,7 @@ import { clampScore, fmtScore, personalScore } from '@/lib/format'
 import { btn, cx } from './ui'
 import { useT } from '@/i18n/client'
 
-function ScoreSlider({
+export function ScoreSlider({
   id,
   label,
   hint,
@@ -16,7 +16,7 @@ function ScoreSlider({
 }: {
   id: string
   label: string
-  hint: string
+  hint?: string
   value: number | null
   onChange: (v: number) => void
   color: 'hype' | 'accent'
@@ -29,7 +29,7 @@ function ScoreSlider({
       <div className="flex items-center gap-3">
         <label htmlFor={id} className="flex flex-1 flex-col">
           <span className="font-semibold">{label}</span>
-          <span className="text-[12.5px] text-muted">{hint}</span>
+          {hint && <span className="text-[12.5px] text-muted">{hint}</span>}
         </label>
         <button
           type="button"
@@ -77,12 +77,15 @@ export function ScoreForm({
   startPlayed = false,
   saveLabel,
   savedNote,
+  onSaved,
 }: {
   gameId: number
   initial: { before: number | null; after: number | null; canPlay: boolean }
   startPlayed?: boolean
   saveLabel?: string
   savedNote?: string
+  /** Called instead of showing the "saved" note, e.g. to close the panel the form is in. */
+  onSaved?: () => void
 }) {
   const t = useT()
   const [played, setPlayed] = useState(initial.after !== null || startPlayed)
@@ -100,6 +103,7 @@ export function ScoreForm({
     setMessage(null)
     start(async () => {
       const res = await saveScore({ gameId, before, after: effectiveAfter, canPlay })
+      if (res.ok && onSaved) return onSaved()
       setMessage(res.ok ? { ok: true, text: savedNote ?? t.common.saved } : { ok: false, text: res.error })
     })
   }

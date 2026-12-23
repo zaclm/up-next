@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
-import { getLiveBoard } from '@/lib/data'
+import { getGroup } from '@/lib/data'
 import type { Board, BoardCard } from '@/lib/types'
 import { fmtScore } from '@/lib/format'
 import { threadItems } from '@/lib/thread'
@@ -23,11 +23,14 @@ export default async function GroupPage({
   searchParams,
 }: {
   params: Promise<{ listId: string }>
-  searchParams: Promise<{ tab?: string }>
+  searchParams: Promise<{ tab?: string; m?: string }>
 }) {
   const { listId } = await params
-  const { tab } = await searchParams
-  const [{ board, pulse }, t] = await Promise.all([getLiveBoard(listId), getT()])
+  const { tab, m } = await searchParams
+  // How many text messages to load; "Show earlier" asks for more.
+  const wanted = Math.min(2000, Math.max(200, Math.trunc(Number(m)) || 200))
+  const [{ board, chat, pulse }, t] = await Promise.all([getGroup(listId, wanted), getT()])
+  const me = board.members.find((p) => p.is_me)
   // "played" is the old address of the Played together tab, which now sits on the scoreboard.
   const scores = tab === 'scores' || tab === 'played'
   const id = board.list.id
@@ -37,7 +40,7 @@ export default async function GroupPage({
       className={cx(
         'mx-auto flex w-full max-w-[920px] flex-col lg:px-10',
         // The chat fills the screen between the top and the bottom menu, and scrolls inside.
-        scores ? 'pb-10' : '-mb-3 h-[calc(100dvh-69px-max(16px,env(safe-area-inset-bottom)))] lg:mb-0 lg:h-dvh lg:pb-5',
+        scores ? 'pb-10' : 'chat-screen lg:pb-5',
       )}
     >
       <LiveGroup listId={id} pulse={pulse} />
@@ -59,7 +62,7 @@ export default async function GroupPage({
         </Link>
       </header>
 
-      <div className="flex shrink-0 flex-col gap-2 px-4 pt-3 pb-2 lg:px-0">
+      <div className="hide-on-keyboard flex shrink-0 flex-col gap-2 px-4 pt-3 pb-2 lg:px-0">
         <div role="tablist" aria-label={t.board.tabsAria} className="grid grid-cols-2 gap-1 rounded-xl bg-surface p-1">
           <TabLink href={`/lists/${id}`} active={!scores}>
             {t.chat.tab}
@@ -74,20 +77,16 @@ export default async function GroupPage({
       {scores ? (
         <Scoreboard board={board} openPlayed={tab === 'played'} t={t} />
       ) : (
-        <>
-          <GroupChat key={id} listId={id} items={threadItems(board)} now={Date.now()} canInvite={board.members.length < 2} />
-          <div className="shrink-0 px-4 pt-1 lg:px-0">
-            <Link
-              href={`/library?list=${id}`}
-              className="flex min-h-12 items-center justify-between gap-3 rounded-full border border-line-strong bg-surface ps-5 pe-1.5 text-[15px] text-muted hover:text-ink"
-            >
-              {t.chat.addGame}
-              <span aria-hidden className="flex size-9 items-center justify-center rounded-full bg-accent text-ground">
-                <Icon.plus size={20} />
-              </span>
-            </Link>
-          </div>
-        </>
+        <GroupChat
+          key={id}
+          listId={id}
+          items={threadItems(board, chat.messages)}
+          now={Date.now()}
+          canInvite={board.members.length < 2}
+          me={{ id: me?.id ?? null, name: me?.name ?? null, hue: me?.hue ?? 210, avatar_url: me?.avatar_url ?? null, is_me: true }}
+          loaded={wanted}
+          hasMore={chat.has_more && wanted < 2000}
+        />
       )}
     </main>
   )

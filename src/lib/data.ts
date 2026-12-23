@@ -2,7 +2,7 @@ import 'server-only'
 import { notFound, redirect } from 'next/navigation'
 import { asUser, isPostgresError, type Tx } from './db'
 import { requireMe } from './auth'
-import type { Board, Connections, FriendSuggestion, Library, ListGame, ListInvite, ListSummary, QueueItem, SteamNudge } from './types'
+import type { Board, ChatMessage, Connections, FriendSuggestion, Library, ListGame, ListInvite, ListSummary, QueueItem, SteamNudge } from './types'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -30,23 +30,28 @@ async function readBoard(tx: Tx, listId: string): Promise<Board> {
   return row.b
 }
 
+export type Chat = { has_more: boolean; messages: ChatMessage[] }
+
 /**
- * The board plus its pulse, for the open group page. The pulse is read first: a change that
- * lands between the two reads makes the next check differ, so it can't be missed.
+ * The board, the chat's latest messages and the group's pulse, for the open group page. The
+ * pulse is read first: a change that lands in between makes the next check differ, so it
+ * can't be missed.
  */
-export async function getLiveBoard(listId: string): Promise<{ board: Board; pulse: string }> {
+export async function getGroup(listId: string, messageLimit: number): Promise<{ board: Board; chat: Chat; pulse: string }> {
   if (!UUID.test(listId)) notFound()
   const me = await requireMe(`/lists/${listId}`)
   return read(() =>
     asUser(me.id, async (tx) => {
       const pulse = await listPulse(tx, listId)
-      return { board: await readBoard(tx, listId), pulse }
+      const board = await readBoard(tx, listId)
+      const [row] = await tx<{ c: Chat }[]>`select public.list_messages_of(${listId}::uuid, ${messageLimit}::int) as c`
+      return { board, chat: row.c, pulse }
     }),
   )
 }
 
 /**
- * A short fingerprint of everything the group page shows: games, scores, members, settings.
+ * A short fingerprint of everything the group page shows: games, messages, scores, members.
  * An open page asks for it every few seconds and reloads only when it changed. It says that
  * something changed, never what, so it gives no score away. Members only.
  */
@@ -58,6 +63,7 @@ export async function listPulse(tx: Tx, listId: string): Promise<string> {
       (select concat_ws(':', count(*), max(m.joined_at)) from public.list_members m where m.list_id = ${listId}::uuid),
       (select string_agg(concat_ws(':', g.game_id, g.status, g.added_at, g.played_at), ',' order by g.game_id)
          from public.list_games g where g.list_id = ${listId}::uuid),
+      (select concat_ws(':', count(*), max(c.id)) from public.list_messages c where c.list_id = ${listId}::uuid),
       (select concat_ws(':', count(*), max(u.updated_at))
          from public.list_games g
          join public.list_members m on m.list_id = g.list_id

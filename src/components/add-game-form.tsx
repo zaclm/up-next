@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState, useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { addGameToLibrary } from '@/app/actions'
 import { clampScore, fmtScore } from '@/lib/format'
 import type { CatalogResult } from '@/lib/types'
 import { CategoryPicker } from './category-picker'
-import { Cover, Icon, btn, cx } from './ui'
+import { GameResults, useGameSearch } from './game-search'
+import { Icon, btn, cx } from './ui'
 import { useT } from '@/i18n/client'
 
 type ListOption = { id: string; name: string; member_count: number; linked_category_ids: number[] }
@@ -25,9 +26,7 @@ export function AddGameForm({
   const t = useT()
   const router = useRouter()
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<CatalogResult[]>([])
-  const [searching, setSearching] = useState(false)
-  const [igdbOn, setIgdbOn] = useState(true)
+  const { results, searching, igdbOn } = useGameSearch(query)
   const [pick, setPick] = useState<CatalogResult | null>(null)
   const [before, setBefore] = useState<number>(7)
   const [canPlay, setCanPlay] = useState(true)
@@ -36,54 +35,6 @@ export function AddGameForm({
   const [listIds, setListIds] = useState<string[]>(preselectList ? [preselectList] : [])
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const inflight = useRef<AbortController | null>(null)
-
-  useEffect(() => {
-    if (timer.current) clearTimeout(timer.current)
-    const q = query.trim()
-    if (q.length < 2) {
-      inflight.current?.abort()
-      setResults([])
-      setSearching(false)
-      return
-    }
-    timer.current = setTimeout(async () => {
-      // Only the newest search may show its results; a slow older answer is dropped.
-      inflight.current?.abort()
-      const ctrl = new AbortController()
-      inflight.current = ctrl
-      setSearching(true)
-      try {
-        const res = await fetch(`/api/games/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal })
-        const body = (await res.json()) as { results: CatalogResult[]; igdb: boolean }
-        if (ctrl.signal.aborted) return
-        setResults(body.results ?? [])
-        setIgdbOn(body.igdb !== false)
-      } catch {
-        if (!ctrl.signal.aborted) setResults([])
-      } finally {
-        if (inflight.current === ctrl) setSearching(false)
-      }
-    }, 220)
-  }, [query])
-
-  const manual: CatalogResult | null =
-    query.trim().length >= 2 && !results.some((r) => r.title.toLowerCase() === query.trim().toLowerCase())
-      ? {
-          key: 'manual',
-          igdb_id: null,
-          steam_appid: null,
-          game_id: null,
-          title: query.trim(),
-          cover_url: null,
-          cover_fallback: null,
-          genres: [],
-          release_year: null,
-          players: 0,
-          source: 'upnext',
-        }
-      : null
 
   function submit() {
     if (!pick) return
@@ -129,55 +80,16 @@ export function AddGameForm({
               setPick(null)
             }}
             placeholder={t.addGame.search}
-            className="min-w-0 flex-1 bg-transparent text-[15px] placeholder:text-faint focus:outline-none"
+            className="framed-field min-w-0 flex-1 bg-transparent text-[15px] placeholder:text-faint focus:outline-none"
           />
           {searching && <span className="text-xs text-muted">{t.addGame.searching}</span>}
         </label>
-        {(results.length > 0 || manual) && (
-          <ul className="flex flex-col rounded-2xl bg-surface py-1" aria-label={t.addGame.results}>
-            {[...results, ...(manual ? [manual] : [])].map((r, i) => {
-              const owned = r.game_id !== null && ownedIds.includes(r.game_id)
-              const on = pick?.key === r.key
-              return (
-                <li key={r.key} className={cx(i > 0 && 'border-t border-line')}>
-                  <button
-                    type="button"
-                    aria-pressed={on}
-                    disabled={owned}
-                    onClick={() => setPick(r)}
-                    className={cx('flex w-full items-center gap-3 px-4 py-3 text-start', on && 'bg-accent-tint/60', owned && 'opacity-60')}
-                  >
-                    {r.key === 'manual' ? (
-                      <span className="flex aspect-[3/4] w-[42px] shrink-0 items-center justify-center rounded-md border border-dashed border-line-strong text-muted">
-                        <Icon.plus size={18} />
-                      </span>
-                    ) : (
-                      <Cover src={r.cover_url} fallback={r.cover_fallback} title={r.title} className="w-[42px] shrink-0 rounded-md" />
-                    )}
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate font-semibold">{r.key === 'manual' ? t.addGame.addByName(r.title) : <bdi>{r.title}</bdi>}</span>
-                      <span className="truncate text-[12.5px] text-muted">
-                        {owned
-                          ? t.addGame.alreadyIn
-                          : r.key === 'manual'
-                            ? t.addGame.notListed
-                            : [
-                                r.players > 0 ? t.addGame.players(r.players) : null,
-                                r.release_year,
-                                r.genres.slice(0, 2).join(', '),
-                                r.source === 'steam' && !r.genres.length ? t.addGame.onSteam : null,
-                              ]
-                                .filter(Boolean)
-                                .join(' · ') || t.addGame.game}
-                      </span>
-                    </span>
-                    {on && <Icon.check size={20} className="shrink-0 text-accent" />}
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        )}
+        <GameResults
+          results={results}
+          picked={pick?.key ?? null}
+          blocked={(r) => (r.game_id !== null && ownedIds.includes(r.game_id) ? t.addGame.alreadyIn : null)}
+          onPick={setPick}
+        />
         <p className="text-xs text-muted">
           {igdbOn ? t.addGame.footIgdb : t.addGame.footNoIgdb}
         </p>

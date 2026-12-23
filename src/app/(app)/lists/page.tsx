@@ -48,15 +48,15 @@ export default async function ListsPage() {
           {lists.map((l) => (
             <article key={l.id} className={cx(card, 'flex flex-col gap-3 p-4')}>
               <Link href={`/lists/${l.id}`} className="flex gap-4">
-                <ListIcon id={l.id} name={l.name} version={l.image_version} size={72} newCount={l.new_count} />
+                <ListIcon id={l.id} name={l.name} version={l.image_version} size={72} newCount={l.new_count + l.new_messages} />
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                   <h2 className="truncate font-display text-lg leading-6 font-semibold">{l.name}</h2>
                   <span className="truncate text-[13px] text-muted">
                     {l.next ? t.lists.next(l.next.title, fmtScore(l.next.group_score)) : t.lists.nothingRanked}
                   </span>
-                  {l.new_count > 0 && (
+                  {l.new_count + l.new_messages > 0 && (
                     <span className="text-[12.5px] font-medium text-[#f87171]">
-                      {t.lists.newSince(l.new_count)}
+                      {[l.new_count ? t.common.newGames(l.new_count) : null, l.new_messages ? t.lists.newMessages(l.new_messages) : null].filter(Boolean).join(' · ')}
                     </span>
                   )}
                   <span className="mt-1 flex items-center gap-2">

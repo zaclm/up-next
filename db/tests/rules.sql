@@ -511,6 +511,93 @@ select pg_temp.check(public.my_connections() -> 'steam' = 'null'::jsonb
   and exists (select 1 from user_games where user_id = pg_temp.uid('zac') and game_id = (select id from games where steam_appid = 1145350)),
   'disconnecting Steam keeps the games in your library');
 
+-- Chat messages -----------------------------------------------------------------------
+select pg_temp.as_user('karim');
+create temp table t_msg (who text, id bigint);
+update list_members set last_seen_at = now() - interval '1 hour' where list_id = (select id from t_list);
+insert into t_msg values ('karim', public.send_message((select id from t_list), E'  tonight at 9?\n\n\n\nbring snacks  '));
+select pg_temp.check((select body from list_messages where id = (select id from t_msg where who = 'karim')) = E'tonight at 9?\n\nbring snacks',
+  'a message is trimmed and long gaps are closed');
+do $$ begin
+  perform public.send_message((select id from t_list), E' \n ');
+  raise exception 'FAILED: an empty message was sent';
+exception when invalid_parameter_value then raise notice 'ok - an empty message is refused';
+end $$;
+do $$ begin
+  perform public.send_message((select id from t_list), repeat('a', 501));
+  raise exception 'FAILED: a 501-character message was sent';
+exception when invalid_parameter_value then raise notice 'ok - messages stop at 500 characters';
+end $$;
+
+select pg_temp.as_user('zac');
+insert into t_msg values ('zac', public.send_message((select id from t_list), 'yes'));
+select pg_temp.check((
+    select m ->> 'body' = E'tonight at 9?\n\nbring snacks' and m ->> 'name' = 'Karim' and (m ->> 'is_new')::boolean and not (m ->> 'is_me')::boolean
+    from jsonb_array_elements(public.list_messages_of((select id from t_list)) -> 'messages') with ordinality x(m, n) where n = 1),
+  'members read the messages, oldest first, and a friend''s message is new');
+select pg_temp.check((
+    select (l ->> 'new_messages')::int = 1 from jsonb_array_elements(public.my_lists()) l where l ->> 'id' = (select id from t_list)::text),
+  'unread messages count for the red dot, your own don''t');
+select public.mark_list_seen((select id from t_list));
+select pg_temp.check((public.list_messages_of((select id from t_list), 1) ->> 'has_more')::boolean
+  and jsonb_array_length(public.list_messages_of((select id from t_list), 1) -> 'messages') = 1
+  and public.list_messages_of((select id from t_list), 1) -> 'messages' -> 0 ->> 'body' = 'yes',
+  'a long chat loads its latest messages first and says there are more');
+
+select pg_temp.as_user('karim');
+do $$ begin
+  perform public.delete_message((select id from t_msg where who = 'zac'));
+  raise exception 'FAILED: Karim deleted Zac''s message';
+exception when insufficient_privilege then raise notice 'ok - you cannot delete someone else''s message';
+end $$;
+select pg_temp.as_user('zac');
+select public.delete_message((select id from t_msg where who = 'karim'));
+select pg_temp.check(not exists (select 1 from list_messages where id = (select id from t_msg where who = 'karim')),
+  'the group''s creator can delete any message');
+select public.delete_message((select id from t_msg where who = 'zac'));
+do $$ begin
+  perform public.delete_message((select id from t_msg where who = 'zac'));
+  raise exception 'FAILED: a message was deleted twice';
+exception when no_data_found then raise notice 'ok - you can delete your own message, once';
+end $$;
+
+-- Someone outside the group, both through the functions and straight at the table
+select public.send_message((select id from t_list), 'members only');
+insert into auth.users (email, raw_user_meta_data) values ('stranger@test.local', '{"display_name":"Stranger"}');
+select pg_temp.as_user('stranger');
+do $$ begin
+  perform public.list_messages_of((select id from t_list));
+  raise exception 'FAILED: an outsider read the chat';
+exception when no_data_found then raise notice 'ok - an outsider cannot read the chat';
+end $$;
+do $$ begin
+  perform public.send_message((select id from t_list), 'hi');
+  raise exception 'FAILED: an outsider wrote in the chat';
+exception when no_data_found then raise notice 'ok - an outsider cannot write in it';
+end $$;
+do $$ begin
+  perform public.delete_message((select max(id) from list_messages));
+  raise exception 'FAILED: an outsider deleted a message';
+exception when no_data_found then raise notice 'ok - or delete from it';
+end $$;
+grant select on t_list to authenticated;
+set local role authenticated;
+select pg_temp.check((select count(*) from public.list_messages) = 0, 'the table shows an outsider nothing');
+do $$ begin
+  insert into public.list_messages (list_id, user_id, body) select id, auth.uid(), 'around the rules' from t_list;
+  raise exception 'FAILED: wrote straight into the table';
+exception when insufficient_privilege then raise notice 'ok - nobody writes into the table directly';
+end $$;
+reset role;
+
+select pg_temp.as_user('karim');
+do $$ begin
+  for i in 1..25 loop perform public.send_message((select id from t_list), 'spam ' || i); end loop;
+  raise exception 'FAILED: 25 messages in a minute went through';
+exception when program_limit_exceeded then raise notice 'ok - a flood of messages is stopped';
+end $$;
+select pg_temp.as_user('zac');
+
 -- Leaving: the creator leaves, the list moves to the next member
 select public.leave_list((select id from t_list));
 select pg_temp.check((select created_by from lists where id = (select id from t_list)) = pg_temp.uid('karim'),

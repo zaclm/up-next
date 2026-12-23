@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { dayKey, threadItems, threadRows, type ThreadItem } from './thread.ts'
-import type { Board, BoardCard, Member } from './types.ts'
+import { dayKey, isNewRow, linkParts, threadItems, threadRows, type ThreadItem } from './thread.ts'
+import type { Board, BoardCard, ChatMessage, Member } from './types.ts'
 
 const people: Member[] = ['zac', 'karim', 'omar'].map((id, i) => ({
   id, name: id, hue: i * 40, avatar_url: null, is_me: id === 'zac', is_creator: id === 'zac',
@@ -63,6 +63,37 @@ test('three games in a row stay three messages, with the name once', () => {
 test('the name comes back after a long pause, or after someone else', () => {
   const rows = threadRows(threadItems(board({ needs_score: [card(1, 'karim', 0), card(2, 'karim', 3600), card(3, 'omar', 3700), card(4, 'karim', 3800)] })))
   assert.deepEqual(rows.map((r) => r.kind === 'game' && r.first), [true, true, true, true])
+})
+
+const text = (id: number, by: string, sec: number, over: Partial<ChatMessage> = {}): ChatMessage => ({
+  id, body: `text ${id}`, at: at(sec), user_id: by, name: by, hue: 0, avatar_url: null, is_me: by === 'zac', is_new: false, can_delete: by === 'zac', ...over,
+})
+
+test('texts and games mix by time, and share one name when the same person posts both', () => {
+  const rows = threadRows(threadItems(board({ needs_score: [card(1, 'karim', 0), card(2, 'omar', 200)] }), [text(1, 'karim', 30), text(2, 'karim', 60)]))
+  assert.deepEqual(rows.map((r) => r.key), ['g1', 'm1', 'm2', 'g2'])
+  assert.deepEqual(rows.map((r) => r.kind !== 'played' && r.first), [true, false, false, true])
+})
+
+test('a text between bulk-added games keeps its place', () => {
+  const games = Array.from({ length: 6 }, (_, n) => card(n + 1, 'karim', n < 5 ? 0 : 50))
+  const rows = threadRows(threadItems(board({ needs_score: games }), [text(1, 'omar', 20)]))
+  assert.deepEqual(rows.map((r) => r.kind), ['pack', 'text', 'game'])
+})
+
+test('a new text counts as new', () => {
+  const rows = threadRows(threadItems(board({}), [text(1, 'karim', 0), text(2, 'karim', 5, { is_new: true })]))
+  assert.deepEqual(rows.map(isNewRow), [false, true])
+})
+
+test('links in a text: only web addresses, without the punctuation around them', () => {
+  assert.deepEqual(linkParts('look (https://youtu.be/abc?x=1), good?'), [
+    { text: 'look (', href: null },
+    { text: 'https://youtu.be/abc?x=1', href: 'https://youtu.be/abc?x=1' },
+    { text: '), good?', href: null },
+  ])
+  assert.deepEqual(linkParts('javascript:alert(1) data:text/html,x'), [{ text: 'javascript:alert(1) data:text/html,x', href: null }])
+  assert.deepEqual(linkParts('شوف https://roblox.com/games/1، زوينة').map((p) => p.href), [null, 'https://roblox.com/games/1', null])
 })
 
 test('days follow the reader’s time zone', () => {

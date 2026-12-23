@@ -93,6 +93,23 @@ export type ListSummary = {
   image_version: number | null
   /** Games friends added since you last opened the list. */
   new_count: number
+  /** Messages friends wrote since you last opened the list. */
+  new_messages: number
+}
+
+/** A text message in a group's chat. */
+export type ChatMessage = {
+  id: number
+  body: string
+  at: string
+  user_id: string
+  name: string
+  hue: number
+  avatar_url: string | null
+  is_me: boolean
+  /** Written by someone else since you last opened the chat. */
+  is_new: boolean
+  can_delete: boolean
 }
 
 export type GameMember = {
@@ -171,6 +188,9 @@ export type CatalogResult = {
   cover_fallback: string | null
   genres: string[]
   release_year: number | null
+  /** Already in your library, and the score you gave it there (null: not scored yet). */
+  in_library?: boolean
+  my_score?: number | null
   /** Players in Up Next who have this game (only for games already in Up Next). */
   players: number
   source: 'upnext' | 'steam' | 'igdb'

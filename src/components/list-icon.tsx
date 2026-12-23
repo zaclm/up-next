@@ -70,7 +70,7 @@ export function ListIcon({
 
 export function NewDot({ count, className }: { count: number; className?: string }) {
   const t = useT()
-  const label = t.common.newGames(count)
+  const label = t.common.newItems(count)
   return (
     <span
       role="status"

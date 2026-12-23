@@ -90,6 +90,17 @@ export async function GET(request: NextRequest) {
       failed.push(`steam-art: ${(e as Error).message}`)
     }
   }
+  // What you already have: the chat's add panel keeps your score instead of asking again.
+  const known = ranked.flatMap(({ c }) => (c.game_id !== null ? [c.game_id] : []))
+  const mine = new Map(
+    known.length
+      ? (
+          await db()<{ game_id: string; score: string | null }[]>`
+            select game_id, public.personal_score(before_score, after_score) as score
+            from public.user_games where user_id = ${me.id} and game_id = any (${known}::bigint[])`
+        ).map((r) => [Number(r.game_id), r.score === null ? null : Number(r.score)])
+      : [],
+  )
   const results: CatalogResult[] = ranked.map(({ c }) => ({
     key: c.game_id !== null ? `game-${c.game_id}` : c.igdb_id !== null ? `igdb-${c.igdb_id}` : `steam-${c.steam_appid}`,
     igdb_id: c.igdb_id,
@@ -101,6 +112,8 @@ export async function GET(request: NextRequest) {
     genres: c.genres,
     release_year: c.release_year,
     players: c.players,
+    in_library: c.game_id !== null && mine.has(c.game_id),
+    my_score: c.game_id !== null ? (mine.get(c.game_id) ?? null) : null,
     source: c.game_id !== null ? 'upnext' : c.igdb_id !== null ? 'igdb' : 'steam',
   }))
 
