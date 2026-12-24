@@ -3,6 +3,7 @@
 
 export const STEAM_OPENID = 'https://steamcommunity.com/openid/login'
 const IDENTIFIER_SELECT = 'http://specs.openid.net/auth/2.0/identifier_select'
+const SIGNED = ['op_endpoint', 'claimed_id', 'identity', 'return_to', 'response_nonce']
 const CLAIMED_ID = /^https?:\/\/steamcommunity\.com\/openid\/id\/(\d{17})$/
 
 /** Where to send the player to sign in with Steam. Steam sends them back to returnTo. */
@@ -27,9 +28,21 @@ export function readOpenIdReturn(
   endpoint: string,
   expectedReturnTo: string,
 ): { ok: true; steamId: string; check: URLSearchParams } | { ok: false; reason: string } {
+  // One value per field. With two, we would read one and Steam would confirm the other, so
+  // anyone could claim someone else's Steam account.
+  const seen = new Set<string>()
+  for (const k of params.keys()) {
+    if (!k.startsWith('openid.')) continue
+    if (seen.has(k)) return { ok: false, reason: 'repeated-field' }
+    seen.add(k)
+  }
   if (params.get('openid.mode') !== 'id_res') return { ok: false, reason: params.get('openid.mode') === 'cancel' ? 'cancelled' : 'bad-mode' }
   if (params.get('openid.op_endpoint') !== endpoint) return { ok: false, reason: 'bad-endpoint' }
   if (params.get('openid.return_to') !== expectedReturnTo) return { ok: false, reason: 'bad-return' }
+  if (params.get('openid.ns') !== 'http://specs.openid.net/auth/2.0') return { ok: false, reason: 'bad-version' }
+  // Steam only vouches for the fields it lists as signed; ours must be among them.
+  const signed = new Set((params.get('openid.signed') ?? '').split(','))
+  if (!SIGNED.every((f) => signed.has(f) && params.has(`openid.${f}`))) return { ok: false, reason: 'not-signed' }
   const claimed = params.get('openid.claimed_id') ?? ''
   const match = claimed.match(CLAIMED_ID)
   if (!match || params.get('openid.identity') !== claimed) return { ok: false, reason: 'bad-id' }

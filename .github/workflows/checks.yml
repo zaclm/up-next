@@ -1,0 +1,53 @@
+# Runs every check on each push and pull request, and looks for newly published security
+# holes in the packages we use every Monday.
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 6 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['54322:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      AUTH_MODE: dev
+      DATABASE_URL: postgres://postgres@localhost:54322/upnext
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Known security holes in packages
+        run: npm audit --audit-level=high
+      - run: npm run typecheck
+      - run: npm run test:security
+      - run: npm run test:search
+      - run: npm run test:chat
+      - name: Database rules and security
+        run: npm run db:test | tee db.log && grep -q "ALL SECURITY TESTS PASSED" db.log
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Sign-in and session security, in a real browser
+        run: npm run db:reset && npm run e2e:security

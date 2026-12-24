@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { setListGameStatus, removeListGame, leaveList } from '@/app/actions'
+import { setListGameStatus, removeListGame, removeMember, leaveList } from '@/app/actions'
 import { btn, cx } from './ui'
 import { useT } from '@/i18n/client'
 
@@ -39,8 +39,11 @@ export function ConfirmAction({
   run,
   tone = 'secondary',
   className,
+  ariaLabel,
 }: {
   label: string
+  /** Says more than the label where several buttons share it. */
+  ariaLabel?: string
   confirmLabel: string
   run: () => Promise<{ ok: boolean; error?: string } | void>
   tone?: 'secondary' | 'danger' | 'outline'
@@ -54,7 +57,7 @@ export function ConfirmAction({
     <span className="flex flex-col gap-1">
       <span className="flex flex-wrap gap-2">
         {!armed ? (
-          <button type="button" className={cx(btn[tone], className)} onClick={() => setArmed(true)}>
+          <button type="button" aria-label={ariaLabel} className={cx(btn[tone], className)} onClick={() => setArmed(true)}>
             {label}
           </button>
         ) : (
@@ -113,6 +116,20 @@ export function RemoveFromListButton({ listId, gameId }: { listId: string; gameI
         const res = await removeListGame(listId, gameId)
         return res ?? { ok: true }
       }}
+    />
+  )
+}
+
+export function RemoveMemberButton({ listId, userId, name }: { listId: string; userId: string; name: string }) {
+  const t = useT()
+  return (
+    <ConfirmAction
+      label={t.settings.removeMember}
+      ariaLabel={t.settings.removeMemberAria(name)}
+      confirmLabel={t.common.yes}
+      tone="outline"
+      className="min-h-9 px-3 text-[13px]"
+      run={() => removeMember(listId, userId)}
     />
   )
 }

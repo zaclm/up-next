@@ -5,12 +5,14 @@ export type AuthMode = 'supabase' | 'dev'
 /**
  * 'supabase' (default): Discord + email/password through Supabase Auth.
  * 'dev': local testing only. Lets you switch between sample players without passwords.
- * It refuses to run on Vercel so it can never be switched on in production by accident.
+ * It refuses to run on Vercel or against a remote database, so it can never be switched on in
+ * production by accident.
  */
 export function authMode(): AuthMode {
   const mode = process.env.AUTH_MODE === 'dev' ? 'dev' : 'supabase'
-  if (mode === 'dev' && process.env.VERCEL) {
-    throw new Error('AUTH_MODE=dev is for local testing only and is disabled on Vercel.')
+  // It lets anyone be anyone, so it only runs against a database on this same computer.
+  if (mode === 'dev' && (process.env.VERCEL || !isLocalDatabase())) {
+    throw new Error('AUTH_MODE=dev is for local testing only: not on Vercel, and only with a local database.')
   }
   return mode
 }
@@ -28,6 +30,14 @@ export function databaseUrl() {
   const url = process.env.DATABASE_URL
   if (!url) throw new Error('Set DATABASE_URL (see README).')
   return url
+}
+
+export function isLocalDatabase() {
+  try {
+    return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(databaseUrl()).hostname)
+  } catch {
+    return false
+  }
 }
 
 export function igdbConfig() {

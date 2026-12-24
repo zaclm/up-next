@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getMe } from '@/lib/auth'
 import { saveDiscordServers } from '@/lib/connect/discord'
 import { finishState } from '@/lib/connect/state'
+import { allow } from '@/lib/guard'
 
 export const maxDuration = 30
 
@@ -20,6 +21,7 @@ export async function GET(request: NextRequest) {
   if (!saved) return back('expired')
   const code = searchParams.get('code')
   if (!code) return back(searchParams.get('error') === 'access_denied' ? 'cancelled' : 'failed')
+  if (!(await allow('connect', `discord:${me.id}`, me.id))) return back('failed')
   const result = await saveDiscordServers(me.id, code, `${origin}/api/discord/callback`).catch((e) => {
     console.error('[discord] connect failed:', (e as Error).message)
     return { ok: false as const, reason: 'failed' }

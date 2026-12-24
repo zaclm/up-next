@@ -36,7 +36,7 @@ npm run db:reset   # fresh local database with sample players, games and lists
 npm run dev        # http://localhost:3000
 ```
 
-`AUTH_MODE=dev` replaces sign-in with a picker of sample players (Zac, Karim, Yassine, Omar, Mehdi, Ilyas), so you can test as several friends. The app refuses to start in this mode on Vercel.
+`AUTH_MODE=dev` replaces sign-in with a picker of sample players (Zac, Karim, Yassine, Omar, Mehdi, Ilyas), so you can test as several friends. The app refuses to run in this mode on Vercel, or with a database that isn't on your computer.
 
 `scripts/db-local.sh` expects Postgres on `localhost:54322` as user `postgres`. Change `PGHOST`, `PGPORT` or `PGUSER` if yours differs. It loads `db/dev/stub-supabase.sql` first, a small stand-in for Supabase's `auth` schema. **Never run the stub on a real Supabase project.**
 
@@ -45,6 +45,9 @@ npm run dev        # http://localhost:3000
 ```bash
 npm run typecheck
 npm run db:test             # rule checks: math, threshold, blind scoring, playable filter, permissions, search, pictures
+                            # and security checks: closed API, limits, pictures, removing members, deleted accounts
+npm run test:security       # redirects, seals, limits, picture sources
+npm run db:reset && npm run build && npm run e2e:security   # the real sign-in path, in a browser
 npm run test:search         # search ranking: typos, partial words, DLC below games, merging Steam/IGDB results
 npm run test:chat           # the group chat: order, names, bulk adds folded into one message, days
 npm run build && npm start  # then, in another terminal:
@@ -162,6 +165,8 @@ Discord doesn't let apps read friends lists. Instead, on Find friends a player c
 | `src/components/live.tsx` | Keeps an open group current: asks `/api/lists/<id>/pulse` every 8 seconds and reloads only when something changed |
 | `src/lib/connect/` | Steam sign-in check, Steam Web API, Discord servers |
 | `e2e/flow.mjs` | Browser test of the main journey, including Steam, Discord, invites, Arabic (right to left) and French |
+| `SECURITY.md` | How the app is protected, how to read the security log, what to do in an incident |
+| `e2e/security.mjs` | Browser test of real sign-in, sessions, headers and limits, with a stand-in for Supabase Auth |
 | `e2e/mock-services.mjs` | Fake Steam and Discord for that test (`npm run build && npm run e2e:serve`, then `npm run e2e`) |
 
 ### Languages

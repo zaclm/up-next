@@ -82,6 +82,7 @@ export function AddGameForm({
           release_year: null,
           players: 0,
           source: 'upnext',
+          seal: null,
         }
       : null
 
@@ -98,6 +99,7 @@ export function AddGameForm({
         coverFallback: pick.cover_fallback,
         genres: pick.genres,
         releaseYear: pick.release_year,
+        seal: pick.seal,
         before,
         canPlay,
         categoryIds: catIds,

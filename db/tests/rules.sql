@@ -189,7 +189,12 @@ select pg_temp.check(
    where m ->> 'name' = 'Karim'),
   'BLIND (game page): Omar sees that Karim scored, not what');
 
--- Direct API access only returns your own scores
+-- The browser has no access to the tables at all (db/tests/security.sql). The row rules stay as
+-- a second lock: even if access were ever granted again, you'd only reach your own rows.
+savepoint second_lock;
+grant select on public.user_games, public.lists, public.list_games to authenticated;
+grant execute on function public.is_list_member(uuid), public.list_board(uuid),
+  pg_temp.as_user(text), pg_temp.uid(text), pg_temp.check(boolean, text) to authenticated;
 set local role authenticated;
 select pg_temp.as_user('zac');
 select pg_temp.check((select count(distinct user_id) from public.user_games) = 1
@@ -205,6 +210,7 @@ do $$ begin
 exception when no_data_found then raise notice 'ok - a non-member cannot open the list board';
 end $$;
 reset role;
+rollback to savepoint second_lock;
 
 -- Playable filter can be switched off by the creator only
 select pg_temp.as_user('karim');
@@ -347,7 +353,8 @@ select public.upsert_game('Valheim', 250616);
 select pg_temp.check((select igdb_id from games where id = pg_temp.g('valheim')) is null,
   'an IGDB id already used by another game is never copied onto a second row');
 
--- Search finds games already in Up Next despite typos
+-- Search finds games your group already added, despite typos
+select pg_temp.as_user('karim');
 select pg_temp.check((select title from public.search_games('heldivers') limit 1) = 'Helldivers 2', 'search: "heldivers" finds Helldivers 2');
 select pg_temp.check((select title from public.search_games('valhem') limit 1) = 'Valheim', 'search: "valhem" finds Valheim');
 select pg_temp.check((select title from public.search_games('lethal comp') limit 1) = 'Lethal Company', 'search: "lethal comp" finds Lethal Company');
@@ -413,7 +420,7 @@ end $$;
 select pg_temp.as_user('zac');
 create temp table t_sync as select public.steam_sync('[
   {"appid":553850,"name":"HELLDIVERS™ 2","playtime":7200,"playtime_2weeks":300,"last_played":1793000000},
-  {"appid":1145350,"name":"Hades II","playtime":900,"playtime_2weeks":120,"last_played":1793050000,"cover_url":"https://example.com/hades.jpg"},
+  {"appid":1145350,"name":"Hades II","playtime":900,"playtime_2weeks":120,"last_played":1793050000,"cover_url":"https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145350/hades.jpg"},
   {"appid":620,"name":"Portal 2","playtime":30,"playtime_2weeks":0,"last_played":1600000000}
 ]', 'ok') as r;
 select pg_temp.check((select (r ->> 'added')::int from t_sync) = 2 and (select (r ->> 'total')::int from t_sync) = 3,
@@ -422,7 +429,7 @@ select pg_temp.check((select steam_appid from games where id = pg_temp.g('hd2'))
   and (select count(*) from games where title_key(title) = 'helldivers 2') = 1,
   'Steam''s HELLDIVERS™ 2 lands on the existing Helldivers 2, no duplicate game');
 select pg_temp.check(
-  (select ug.can_play and ug.before_score is null and ug.after_score is null and g.cover_url = 'https://example.com/hades.jpg'
+  (select ug.can_play and ug.before_score is null and ug.after_score is null and g.cover_url = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145350/hades.jpg'
    from user_games ug join games g on g.id = ug.game_id
    where ug.user_id = pg_temp.uid('zac') and g.steam_appid = 1145350),
   'a new game from Steam joins the library unscored, marked "I can play this", with its cover');

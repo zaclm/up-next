@@ -11,6 +11,8 @@ export const metadata: Metadata = {
   title: { default: 'Up Next', template: '%s · Up Next' },
   description: 'Score games before and after you play, and let your group decide what to play next.',
   applicationName: 'Up Next',
+  // Private for now: search engines stay out. Remove when Up Next goes public.
+  robots: { index: false, follow: false },
   icons: {
     icon: [
       { url: '/icon.svg', type: 'image/svg+xml' },

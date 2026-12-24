@@ -111,7 +111,7 @@ export async function syncSteam(userId: string): Promise<SyncResult> {
         friendCount = f.n
       }
       return { ...row.r, friends: friendCount }
-    })
+    }, 45_000)
     console.log(
       '[steam] sync',
       JSON.stringify({

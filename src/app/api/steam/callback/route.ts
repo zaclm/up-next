@@ -3,6 +3,7 @@ import { getMe } from '@/lib/auth'
 import { asUser, isPostgresError } from '@/lib/db'
 import { steamPlayer, syncSteam, verifySteamReturn } from '@/lib/connect/steam'
 import { finishState } from '@/lib/connect/state'
+import { allow, logEvent } from '@/lib/guard'
 
 export const maxDuration = 60
 
@@ -25,12 +26,16 @@ export async function GET(request: NextRequest) {
     return response
   }
 
+  if (!(await allow('connect', `steam:${me.id}`, me.id))) {
+    response.headers.set('Location', back(saved.next, 'failed').toString())
+    return response
+  }
   const verified = await verifySteamReturn(searchParams, `${origin}/api/steam/callback?state=${state}`).catch(() => ({
     ok: false as const,
     reason: 'unreachable',
   }))
   if (!verified.ok) {
-    console.log('[steam] connect refused:', verified.reason)
+    if (verified.reason !== 'cancelled') await logEvent('steam_refused', { why: verified.reason }, me.id)
     response.headers.set('Location', back(saved.next, verified.reason === 'cancelled' ? 'cancelled' : 'failed').toString())
     return response
   }
@@ -40,6 +45,7 @@ export async function GET(request: NextRequest) {
     await asUser(me.id, (tx) => tx`select public.steam_link(${verified.steamId}, ${player?.name ?? null}, ${player?.avatar ?? null})`)
   } catch (e) {
     const taken = isPostgresError(e) && e.message.includes('another player')
+    await logEvent('steam_not_linked', { taken }, me.id)
     response.headers.set('Location', back(saved.next, taken ? 'taken' : 'failed').toString())
     return response
   }

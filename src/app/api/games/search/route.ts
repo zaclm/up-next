@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { getMe } from '@/lib/auth'
-import { db } from '@/lib/db'
+import { asUser } from '@/lib/db'
+import { allow, serverKey } from '@/lib/guard'
+import { seal } from '@/lib/catalog-seal'
+import { allowedCover } from '@/lib/pictures'
 import { searchIgdb, igdbEnabled } from '@/lib/igdb'
 import { emptyCandidate, looserQuery, mergeCandidates, rankCandidates, type Candidate } from '@/lib/search/rank'
 import { steamArt, steamCover, steamSearch, steamSuggest, type SteamHit } from '@/lib/search/steam'
@@ -38,11 +41,15 @@ export async function GET(request: NextRequest) {
 
   const q = (request.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 80)
   if (q.length < 2) return NextResponse.json({ results: [] })
+  // One search asks Steam and IGDB up to six times, on limits everyone in Up Next shares.
+  if (!(await allow('search', me.id, me.id))) {
+    return NextResponse.json({ results: [], error: 'Too many searches' }, { status: 429, headers: { 'Retry-After': '30' } })
+  }
 
   const loose = looserQuery(q)
   const started = Date.now()
   const [local, suggest, search, searchLoose, igdb] = await Promise.allSettled([
-    db()<LocalRow[]>`select * from public.search_games(${q}, 10)`,
+    asUser(me.id, (tx) => tx<LocalRow[]>`select * from public.search_games(${q}, 10)`, 3000),
     steamSuggest(q),
     steamSearch(q),
     loose ? steamSearch(loose) : Promise.resolve([] as SteamHit[]),
@@ -90,19 +97,26 @@ export async function GET(request: NextRequest) {
       failed.push(`steam-art: ${(e as Error).message}`)
     }
   }
-  const results: CatalogResult[] = ranked.map(({ c }) => ({
-    key: c.game_id !== null ? `game-${c.game_id}` : c.igdb_id !== null ? `igdb-${c.igdb_id}` : `steam-${c.steam_appid}`,
-    igdb_id: c.igdb_id,
-    steam_appid: c.steam_appid,
-    game_id: c.game_id,
-    title: c.title,
-    cover_url: c.cover_url,
-    cover_fallback: c.cover_fallback,
-    genres: c.genres,
-    release_year: c.release_year,
-    players: c.players,
-    source: c.game_id !== null ? 'upnext' : c.igdb_id !== null ? 'igdb' : 'steam',
-  }))
+  const key = serverKey('catalog')
+  const results: CatalogResult[] = ranked.map(({ c }) => {
+    const facts = {
+      game_id: c.game_id,
+      igdb_id: c.igdb_id,
+      steam_appid: c.steam_appid,
+      title: c.title,
+      cover_url: allowedCover(c.cover_url),
+      cover_fallback: allowedCover(c.cover_fallback),
+      genres: c.genres,
+      release_year: c.release_year,
+    }
+    return {
+      ...facts,
+      seal: seal(key, facts),
+      key: c.game_id !== null ? `game-${c.game_id}` : c.igdb_id !== null ? `igdb-${c.igdb_id}` : `steam-${c.steam_appid}`,
+      players: c.players,
+      source: c.game_id !== null ? 'upnext' : c.igdb_id !== null ? 'igdb' : 'steam',
+    }
+  })
 
   // One line per search in the server logs, to check sources and ranking (game names only).
   console.log(

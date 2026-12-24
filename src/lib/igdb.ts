@@ -10,10 +10,14 @@ let token: { value: string; expires: number } | null = null
 
 async function getToken(clientId: string, clientSecret: string) {
   if (token && token.expires > Date.now() + 60_000) return token.value
-  const res = await fetch(
-    `https://id.twitch.tv/oauth2/token?client_id=${encodeURIComponent(clientId)}&client_secret=${encodeURIComponent(clientSecret)}&grant_type=client_credentials`,
-    { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(4000) },
-  )
+  // The secret goes in the body: addresses end up in logs.
+  const res = await fetch('https://id.twitch.tv/oauth2/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, grant_type: 'client_credentials' }),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(4000),
+  })
   if (!res.ok) throw new Error(`Twitch token request failed (${res.status})`)
   const body = (await res.json()) as { access_token: string; expires_in: number }
   token = { value: body.access_token, expires: Date.now() + body.expires_in * 1000 }

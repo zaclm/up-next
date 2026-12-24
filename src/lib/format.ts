@@ -34,8 +34,24 @@ export function shortDate(iso: string | null) {
   return new Date(iso).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })
 }
 
-// Only same-site paths for "next" redirects: "//host" and "/\host" would leave the site.
+/**
+ * Only same-site paths for "next" redirects. "//host" and "/\\host" would leave the site, and
+ * so would "/<tab>/host": browsers drop tabs and line breaks from addresses before reading them.
+ * What passes is rebuilt from the parsed address, so it can't be read two ways.
+ */
 export function safePath(v: unknown) {
-  const s = typeof v === 'string' ? v : ''
-  return /^\/(?![/\\])/.test(s) && !s.includes('\\') ? s : '/'
+  if (typeof v !== 'string' || v.length > 500 || !/^\/(?![/\\])/.test(v) || /[\\\u0000-\u0020\u007f]/.test(v)) return '/'
+  try {
+    const u = new URL(v, 'http://same.site')
+    return u.origin === 'http://same.site' && !u.pathname.startsWith('//') ? u.pathname + u.search + u.hash : '/'
+  } catch {
+    return '/'
+  }
 }
+
+/**
+ * Names people choose (players, groups, games) go into emails sent from your address, and mail
+ * apps turn anything like "site.com" into a link. An invisible joiner after each dot, slash or
+ * @ keeps the text readable and unclickable, so nobody can send a link in your name.
+ */
+export const unlinked = (s: string) => s.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/([.:/@])(?=\S)/g, '$1\u2060')

@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation'
 import type { Metadata } from 'next'
 import { requireMe } from '@/lib/auth'
 import { asUser } from '@/lib/db'
+import { allow } from '@/lib/guard'
 import { joinNames } from '@/i18n/format'
 import { getT } from '@/i18n/server'
 import { card, cx } from '@/components/ui'
@@ -15,12 +16,15 @@ export async function generateMetadata(): Promise<Metadata> {
 type Preview = { id: string; name: string; member_count: number; member_names: string[]; already_member: boolean } | null
 
 export default async function JoinPage({ params }: { params: Promise<{ code: string }> }) {
-  const { code } = await params
+  const code = (await params).code.slice(0, 32)
   const [me, t] = await Promise.all([requireMe(`/join/${code}`), getT()])
-  const preview = await asUser(me.id, async (tx) => {
-    const [row] = await tx<{ p: Preview }[]>`select public.invite_preview(${code}) as p`
-    return row.p
-  })
+  // Counted like typing a code by hand, so this page can't be used to guess codes.
+  const preview = (await allow('inviteCode', me.id, me.id))
+    ? await asUser(me.id, async (tx) => {
+        const [row] = await tx<{ p: Preview }[]>`select public.invite_preview(${code}) as p`
+        return row.p
+      })
+    : null
   if (preview?.already_member) redirect(`/lists/${preview.id}`)
 
   return (

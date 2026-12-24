@@ -41,6 +41,25 @@ test('a genuine-looking return gives the Steam id and the fields to confirm', ()
   assert.equal(r.check.get('state'), null, 'only openid.* fields go back to Steam')
 })
 
+test('a repeated field is refused: we would read one value and Steam confirm the other', () => {
+  const other = 'https://steamcommunity.com/openid/id/76561199999999999'
+  for (const [before, after] of [[true, false], [false, true]]) {
+    const p = new URLSearchParams()
+    const extra = () => { p.append('openid.claimed_id', other); p.append('openid.identity', other) }
+    if (before) extra()
+    for (const [k, v] of steamReturn()) p.append(k, v)
+    if (after) extra()
+    assert.deepEqual(readOpenIdReturn(p, STEAM_OPENID, RETURN), { ok: false, reason: 'repeated-field' })
+  }
+})
+
+test('the fields we rely on must be among the ones Steam signed', () => {
+  for (const signed of ['', 'op_endpoint,identity,return_to,response_nonce', 'signed,op_endpoint,claimed_id,return_to,response_nonce']) {
+    assert.deepEqual(readOpenIdReturn(steamReturn({ 'openid.signed': signed }), STEAM_OPENID, RETURN), { ok: false, reason: 'not-signed' })
+  }
+  assert.deepEqual(readOpenIdReturn(steamReturn({ 'openid.ns': 'http://openid.net/signon/1.1' }), STEAM_OPENID, RETURN), { ok: false, reason: 'bad-version' })
+})
+
 test('returns that could be forged are refused before asking Steam', () => {
   assert.deepEqual(readOpenIdReturn(steamReturn({ 'openid.op_endpoint': 'https://evil.example/openid/login' }), STEAM_OPENID, RETURN), { ok: false, reason: 'bad-endpoint' })
   assert.deepEqual(readOpenIdReturn(steamReturn({ 'openid.return_to': 'https://evil.example/cb' }), STEAM_OPENID, RETURN), { ok: false, reason: 'bad-return' })

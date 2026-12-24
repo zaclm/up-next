@@ -1,10 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
-
-const PUBLIC_PATHS = ['/login', '/auth/']
+import { SESSION_COOKIE } from '@/lib/supabase/cookie'
 
 function isPublic(pathname: string) {
-  return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p))
+  return pathname === '/login' || pathname.startsWith('/auth/')
 }
 
 function toLogin(request: NextRequest) {
@@ -20,8 +19,8 @@ function toLogin(request: NextRequest) {
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
-  if (process.env.AUTH_MODE === 'dev') {
-    if (!isPublic(pathname) && !pathname.startsWith('/api/') && !request.cookies.get('upnext_dev_uid')) {
+  if (process.env.AUTH_MODE === 'dev' && !process.env.VERCEL) {
+    if (!isPublic(pathname) && !request.cookies.get('upnext_dev_uid')) {
       return toLogin(request)
     }
     return NextResponse.next()
@@ -33,6 +32,7 @@ export async function proxy(request: NextRequest) {
   if (!url || !key) return response
 
   const supabase = createServerClient(url, key, {
+    cookieOptions: SESSION_COOKIE,
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll: (toSet) => {
@@ -44,12 +44,14 @@ export async function proxy(request: NextRequest) {
   })
 
   const { data } = await supabase.auth.getUser()
-  if (!data.user && !isPublic(pathname) && !pathname.startsWith('/api/')) {
+  if (!data.user && !isPublic(pathname)) {
     return toLogin(request)
   }
   return response
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|dev-covers/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2?)$).*)'],
+  // Not /api/: each API route checks the session itself, so doing it here too would only double
+  // the work of every request an open chat makes.
+  matcher: ['/((?!api/|_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|dev-covers/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2?)$).*)'],
 }

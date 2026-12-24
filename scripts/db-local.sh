@@ -24,8 +24,10 @@ case "${1:-}" in
     ;;
   test)
     fresh "${DB}_test"
-    psql -q -t -o /dev/null -v ON_ERROR_STOP=1 -d "${DB}_test" -f db/tests/rules.sql 2>&1 \
-      | sed -n 's/^.*NOTICE:  //p; /PASSED/p; /ERROR/p'
+    for t in rules security; do
+      psql -q -t -o /dev/null -v ON_ERROR_STOP=1 -d "${DB}_test" -f "db/tests/$t.sql" 2>&1 \
+        | sed -n 's/^.*NOTICE:  //p; /PASSED/p; /ERROR/p'
+    done
     ;;
   *)
     echo "usage: $0 reset|test" >&2
