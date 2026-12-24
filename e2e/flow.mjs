@@ -218,7 +218,12 @@ await karim.page.waitForURL((u) => u.pathname === groupUrl)
 const fresh = messageOf(zac.page, 'Overcooked Live Test')
 expect(await fresh.waitFor({ timeout: 15000 }).then(() => true, () => false), 'a game Karim adds appears in Zac’s open chat without a reload')
 const freshText = await fresh.innerText()
-expect(freshText.includes('1 of 4 scored') && !freshText.includes('7'), 'and Karim’s score stays hidden')
+// Karim gave 7. The message also shows its time, which can hold a 7 too, so that goes first.
+expect(freshText.includes('1 of 4 scored') && !freshText.replace(/\d{1,2}:\d{2}/g, '').includes('7'), 'and Karim’s score stays hidden')
+// Nor may it be anywhere in what the server sent, shown or not: no score, no group score.
+const sent = await zac.page.evaluate(async () => (await fetch(location.pathname, { cache: 'no-store' })).text())
+const at = sent.indexOf('Overcooked Live Test')
+expect(at > 0 && !/\\"(group_score|scores|played_count|hype_count)\\":(?!null)/.test(sent.split('Overcooked Live Test').slice(1).map((x) => x.slice(0, 900)).join(' ').split('\\"title\\"')[0]), 'not even in the page’s hidden data')
 expect(await seen(chatOf(zac.page).getByText('New', { exact: true })), 'under a New line')
 await zac.page.screenshot({ path: `${out}/34-chat-live-phone.png` })
 log('score it without leaving the chat')
