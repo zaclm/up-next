@@ -57,6 +57,7 @@ export function useGameSearch(query: string) {
           release_year: null,
           players: 0,
           source: 'upnext',
+          seal: null,
         }
       : null
 

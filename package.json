@@ -11,8 +11,10 @@
     "db:test": "scripts/db-local.sh test",
     "e2e": "node e2e/flow.mjs",
     "test:search": "node --experimental-strip-types --no-warnings --test src/lib/search/rank.test.ts src/lib/connect/steam-core.test.ts",
+    "test:security": "node --experimental-strip-types --no-warnings --test src/lib/security.test.ts",
     "test:chat": "node --experimental-strip-types --no-warnings --test src/lib/thread.test.ts",
-    "e2e:serve": "node e2e/serve.mjs"
+    "e2e:serve": "node e2e/serve.mjs",
+    "e2e:security": "node e2e/security.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",

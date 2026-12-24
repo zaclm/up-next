@@ -2,6 +2,8 @@ import 'server-only'
 import nodemailer, { type Transporter } from 'nodemailer'
 import { db } from './db'
 import { siteUrl } from './env'
+import { allow } from './guard'
+import { unlinked } from './format'
 import { dictionaries } from '@/i18n/messages'
 import { dirOf, intlLocale, isLocale, type Locale } from '@/i18n/config'
 
@@ -74,6 +76,7 @@ export type AfterReminder = { locale: Locale; game: string; list: string; who: s
 /** The After-score reminder in the reader's language: subject, plain text and HTML. */
 export function afterReminderEmail({ locale, game, list, who, link, accountLink }: AfterReminder): Message {
   const t = dictionaries[locale].email
+  ;[game, list, who] = [game, list, who].map(unlinked)
   return {
     subject: t.subject(game),
     ...layout({ locale, heading: t.heading(game), body: t.body(who, list), button: t.button, link, note: t.missed, accountLink }),
@@ -121,16 +124,21 @@ export async function sendAfterReminders(listId: string, gameId: number, actorId
   let failed = 0
   for (const person of people) {
     const locale: Locale = isLocale(person.locale) ? person.locale : 'en'
+    // Claimed before sending, so two people marking it at once can't email someone twice.
+    const [claimed] = await sql`
+      insert into public.after_emails_sent (user_id, list_id, game_id)
+      values (${person.user_id}::uuid, ${listId}::uuid, ${gameId}::bigint)
+      on conflict do nothing returning 1`
+    if (!claimed) continue
+    if (!(await allow('reminderEmailTo', person.user_id))) continue
     try {
       const message = afterReminderEmail({ locale, game: info.game, list: info.list, who: info.who, link, accountLink })
       await deliver(cfg, { name: person.name, address: person.email }, locale, message)
-      await sql`
-        insert into public.after_emails_sent (user_id, list_id, game_id)
-        values (${person.user_id}::uuid, ${listId}::uuid, ${gameId}::bigint)
-        on conflict do nothing`
       sent++
     } catch (e) {
       failed++
+      await sql`delete from public.after_emails_sent
+        where user_id = ${person.user_id}::uuid and list_id = ${listId}::uuid and game_id = ${gameId}::bigint`.catch(() => {})
       console.error('[email] send failed:', (e as Error).message)
     }
   }
@@ -145,19 +153,26 @@ export async function sendInviteEmail(listId: string, toUser: string, fromUser: 
   const [row] = await sql<{ email: string; name: string; locale: string | null; list_name: string; from_name: string }[]>`
     select * from public.invite_email_info(${listId}::uuid, ${toUser}::uuid, ${fromUser}::uuid)`
   if (!row) return
+  // One email per invite, and only a few a day to the same person, whoever sends them.
+  if (!(await allow('inviteEmailTo', toUser))) return
+  const [claimed] = await sql`
+    update public.list_invites set emailed_at = now()
+    where list_id = ${listId}::uuid and to_user = ${toUser}::uuid and emailed_at is null returning 1`
+  if (!claimed) return
   const [members] = await sql<{ names: string[] }[]>`
     select coalesce(array_agg(p.display_name order by m.joined_at), '{}') as names
     from public.list_members m join public.profiles p on p.id = m.user_id where m.list_id = ${listId}::uuid`
   const locale: Locale = isLocale(row.locale) ? row.locale : 'en'
   const t = dictionaries[locale].email
-  const names = new Intl.ListFormat(intlLocale(locale), { type: 'conjunction' }).format(members?.names ?? [])
+  const names = new Intl.ListFormat(intlLocale(locale), { type: 'conjunction' }).format((members?.names ?? []).map(unlinked))
+  const [fromName, listName] = [row.from_name, row.list_name].map(unlinked)
   const { base, accountLink } = links()
   const message: Message = {
-    subject: t.inviteSubject(row.from_name, row.list_name),
+    subject: t.inviteSubject(fromName, listName),
     ...layout({
       locale,
-      heading: t.inviteHeading(row.list_name),
-      body: t.inviteBody(row.from_name, names),
+      heading: t.inviteHeading(listName),
+      body: t.inviteBody(fromName, names),
       button: t.inviteButton,
       link: `${base}/lists`,
       accountLink,

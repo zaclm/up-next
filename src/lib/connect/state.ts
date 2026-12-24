@@ -28,7 +28,9 @@ export function finishState(request: NextRequest, response: NextResponse, name: 
   } catch {
     return null
   }
-  if (!state || !saved?.state || state.length !== saved.state.length) return null
+  // Both are 48 hex characters; anything else was not written by startState.
+  const HEX = /^[0-9a-f]{48}$/
+  if (!state || !HEX.test(state) || typeof saved?.state !== 'string' || !HEX.test(saved.state)) return null
   if (!timingSafeEqual(Buffer.from(state), Buffer.from(saved.state))) return null
   return { state: saved.state, next: safePath(saved.next) }
 }

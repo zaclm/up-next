@@ -9,14 +9,24 @@ const field =
   'min-h-12 w-full rounded-xl bg-surface px-4 text-[15px] text-ink placeholder:text-faint shadow-[inset_0_0_0_1px_var(--color-active)] outline-none focus:shadow-[inset_0_0_0_1px_var(--color-accent)] lg:min-h-10 lg:rounded-lg lg:text-sm'
 
 export function CreateListForm() {
+  const [state, action, pending] = useActionState(async (_: unknown, fd: FormData) => createList(fd), null)
   const t = useT()
   return (
-    <form action={createList} className="flex flex-col gap-2 sm:flex-row" id="new">
-      <label htmlFor="new-list" className="sr-only">
-        {t.lists.listName}
-      </label>
-      <input id="new-list" name="name" required maxLength={40} placeholder={t.lists.newListPlaceholder} className={field} />
-      <button className={cx(btn.primary, 'shrink-0')}>{t.lists.createList}</button>
+    <form action={action} className="flex flex-col gap-2" id="new">
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <label htmlFor="new-list" className="sr-only">
+          {t.lists.listName}
+        </label>
+        <input id="new-list" name="name" required maxLength={40} placeholder={t.lists.newListPlaceholder} className={field} />
+        <button className={cx(btn.primary, 'shrink-0')} disabled={pending}>
+          {t.lists.createList}
+        </button>
+      </div>
+      {state && !state.ok && (
+        <p role="alert" className="text-[13px] text-danger">
+          {state.error}
+        </p>
+      )}
     </form>
   )
 }

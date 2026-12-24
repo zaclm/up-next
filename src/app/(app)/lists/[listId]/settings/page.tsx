@@ -4,7 +4,7 @@ import { getBoard, getLibrary } from '@/lib/data'
 import { getT } from '@/i18n/server'
 import { Avatar, Cover, Icon, SectionHeading, card, cx } from '@/components/ui'
 import { InviteBox, LinkCategoryControl, PlayableSwitch, RenameList } from '@/components/list-forms'
-import { LeaveListButton, StatusButton } from '@/components/list-actions'
+import { LeaveListButton, RemoveMemberButton, StatusButton } from '@/components/list-actions'
 import { ListPictureEditor } from '@/components/list-picture'
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -54,13 +54,17 @@ export default async function ListSettingsPage({ params }: { params: Promise<{ l
         <SectionHeading id="mem-h" title={t.settings.membersTitle(list.member_count)} />
         <ul className={cx(card, 'flex flex-col py-1')}>
           {board.members.map((m, i) => (
-            <li key={m.id} className={cx('flex items-center gap-3 px-4 py-2.5', i > 0 && 'border-t border-line')}>
+            <li key={m.id} className={cx('flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5', i > 0 && 'border-t border-line')}>
               <Avatar name={m.name} hue={m.hue} url={m.avatar_url} size={32} />
-              <span className="flex-1">{m.is_me ? t.common.you : m.name}</span>
-              <span className="text-[12.5px] text-muted">{m.is_creator ? t.settings.createdList : t.settings.member}</span>
+              <span className="min-w-0 flex-1 truncate">{m.is_me ? t.common.you : <bdi>{m.name}</bdi>}</span>
+              {(m.is_creator || !list.is_creator) && (
+                <span className="text-[12.5px] text-muted">{m.is_creator ? t.settings.createdList : t.settings.member}</span>
+              )}
+              {list.is_creator && !m.is_me && <RemoveMemberButton listId={listId} userId={m.id} name={m.name} />}
             </li>
           ))}
         </ul>
+        {list.is_creator && list.member_count > 1 && <p className="text-[12.5px] text-muted">{t.settings.removeMemberNote}</p>}
       </section>
 
       <section aria-labelledby="rank-h" className="flex flex-col gap-3">

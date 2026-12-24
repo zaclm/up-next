@@ -33,6 +33,20 @@ async function currentUserId(): Promise<string | null> {
   return data.user?.id ?? null
 }
 
+/**
+ * Only who is asking, for the frequent "anything new?" checks of an open chat. The session is
+ * verified by its signature when the project's keys allow it, without asking Supabase each time;
+ * what they may see is still checked in the database.
+ */
+export async function sessionUserId(): Promise<string | null> {
+  if (authMode() === 'dev') return currentUserId()
+  await connection()
+  const supabase = await createSupabaseServer()
+  const { data } = await supabase.auth.getClaims()
+  const id = data?.claims?.sub
+  return typeof id === 'string' && UUID.test(id) ? id : null
+}
+
 /** The signed-in player, or null. Read once per request. */
 export const getMe = cache(async (): Promise<Me | null> => {
   const id = await currentUserId()

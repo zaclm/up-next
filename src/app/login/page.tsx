@@ -18,6 +18,15 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type Search = Promise<{ next?: string; error?: string }>
 
+/** The only things ?error=… can say. */
+function problemText(t: T, code: unknown): string | null {
+  if (!code) return null
+  if (code === 'cancelled') return t.errors.signInCancelled
+  if (code === 'expired') return t.errors.linkExpired
+  if (code === 'discord') return t.errors.discordFailed
+  return t.errors.signInFailed
+}
+
 function Logo() {
   return (
     <span className="flex items-center gap-2.5" dir="ltr">
@@ -61,7 +70,8 @@ async function LoginScreen({ searchParams }: { searchParams: Search }) {
 }
 
 async function LoginOptions({ searchParams, t }: { searchParams: Search; t: T }) {
-  const { next: rawNext, error } = await searchParams
+  const { next: rawNext, error: code } = await searchParams
+  const error = problemText(t, code)
   const next = safePath(rawNext)
   if (await getMe()) redirect(next)
 

@@ -49,6 +49,7 @@ export function AddGameForm({
         coverFallback: pick.cover_fallback,
         genres: pick.genres,
         releaseYear: pick.release_year,
+        seal: pick.seal,
         before,
         canPlay,
         categoryIds: catIds,

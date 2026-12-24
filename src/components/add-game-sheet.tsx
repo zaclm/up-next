@@ -111,6 +111,7 @@ function Send({ listId, pick, onBack, onAdded }: { listId: string; pick: Catalog
         coverFallback: pick.cover_fallback,
         genres: pick.genres,
         releaseYear: pick.release_year,
+        seal: pick.seal,
         before: known === null ? before : null,
         canPlay,
         categoryIds: catIds,

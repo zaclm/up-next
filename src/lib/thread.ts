@@ -164,7 +164,12 @@ export function isNewRow(r: ThreadRow): boolean {
   return r.kind === 'pack' && r.games.some((g) => g.is_new)
 }
 
-/** Splits a message into plain text and web links (http and https only). */
+/**
+ * Splits a message into plain text and web links (http and https only). A link shows where it
+ * really goes: letters from other alphabets that only look like ours (аpple.com) are spelled out
+ * the way browsers do (xn--…), and "google.com@evil.example", which leads to evil.example, is not
+ * made a link at all.
+ */
 export function linkParts(body: string): { text: string; href: string | null }[] {
   const parts: { text: string; href: string | null }[] = []
   let at = 0
@@ -172,13 +177,17 @@ export function linkParts(body: string): { text: string; href: string | null }[]
     // Punctuation right after a link belongs to the sentence, not the address.
     const raw = m[0].replace(/[.,!?;:)\]}»…،؟]+$/u, '')
     let href: string
+    let shown = raw
     try {
-      href = new URL(raw).toString()
+      const url = new URL(raw)
+      if (url.username || url.password) continue
+      href = url.toString()
+      if (/[^\u0000-\u007f]/.test(raw.split('/')[2] ?? '')) shown = href
     } catch {
       continue
     }
     if (m.index > at) parts.push({ text: body.slice(at, m.index), href: null })
-    parts.push({ text: raw, href })
+    parts.push({ text: shown, href })
     at = m.index + raw.length
   }
   if (at < body.length) parts.push({ text: body.slice(at), href: null })

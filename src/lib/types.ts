@@ -194,6 +194,8 @@ export type CatalogResult = {
   /** Players in Up Next who have this game (only for games already in Up Next). */
   players: number
   source: 'upnext' | 'steam' | 'igdb'
+  /** Proves these facts came from our search (src/lib/catalog-seal.ts). None on hand-typed games. */
+  seal: string | null
 }
 
 export type Connections = {

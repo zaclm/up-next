@@ -73,6 +73,7 @@ async function readBody(req) {
 export function startMock() {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, HERE)
+    if (url.pathname === '/favicon.ico') return res.writeHead(204).end()
     const q = url.searchParams
     const path = url.pathname
 

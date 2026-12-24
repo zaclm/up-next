@@ -74,7 +74,7 @@ export async function listPulse(tx: Tx, listId: string): Promise<string> {
 }
 
 export async function getListGame(listId: string, gameId: string): Promise<ListGame> {
-  if (!UUID.test(listId) || !/^\d+$/.test(gameId)) notFound()
+  if (!UUID.test(listId) || !/^\d{1,15}$/.test(gameId)) notFound()
   const me = await requireMe()
   return read(() =>
     asUser(me.id, async (tx) => {

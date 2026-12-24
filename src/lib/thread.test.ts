@@ -92,6 +92,9 @@ test('links in a text: only web addresses, without the punctuation around them',
     { text: 'https://youtu.be/abc?x=1', href: 'https://youtu.be/abc?x=1' },
     { text: '), good?', href: null },
   ])
+  // Cyrillic "а": spelled out, so it can't pass for the real site. And no link that leads elsewhere.
+  assert.deepEqual(linkParts('https://\u0430pple.com/x'), [{ text: 'https://xn--pple-43d.com/x', href: 'https://xn--pple-43d.com/x' }])
+  assert.deepEqual(linkParts('https://google.com@evil.example/x'), [{ text: 'https://google.com@evil.example/x', href: null }])
   assert.deepEqual(linkParts('javascript:alert(1) data:text/html,x'), [{ text: 'javascript:alert(1) data:text/html,x', href: null }])
   assert.deepEqual(linkParts('شوف https://roblox.com/games/1، زوينة').map((p) => p.href), [null, 'https://roblox.com/games/1', null])
 })

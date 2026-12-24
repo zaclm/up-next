@@ -2,6 +2,7 @@
 --   * Only members read a group's messages; they are written and deleted only through the
 --     functions below, which check the caller.
 --   * You can delete your own message; the group's creator can delete any.
+--   * Run after the security hardening (20261224120000).
 --   * Unread messages count towards the red dot, next to new games.
 
 create table public.list_messages (
@@ -29,6 +30,8 @@ declare
   v_body text := regexp_replace(replace(coalesce(p_body, ''), E'\r', ''), E'\n{3,}', E'\n\n', 'g');
   v_id bigint;
 begin
+  -- As in clean_text, but line breaks stay: no control, zero-width or direction-flipping characters.
+  v_body := regexp_replace(v_body, E'[\u200B\u2060\uFEFF\u202A-\u202E\u2066-\u2069\u0001-\u0008\u000B\u000C\u000E-\u001F\u007F]', '', 'g');
   v_body := regexp_replace(v_body, '^\s+|\s+$', '', 'g');
   if v_body = '' then
     raise exception 'Write something first' using errcode = '22023';
@@ -37,7 +40,9 @@ begin
     raise exception 'A message can be up to 500 characters' using errcode = '22023';
   end if;
   if (select count(*) from public.list_messages m
-      where m.user_id = v_uid and m.created_at > now() - interval '1 minute') >= 20 then
+      where m.user_id = v_uid and m.created_at > now() - interval '1 minute') >= 20
+     or (select count(*) from public.list_messages m
+         where m.user_id = v_uid and m.created_at > now() - interval '1 day') >= 1000 then
     raise exception 'That is a lot of messages at once' using errcode = '54000';
   end if;
   insert into public.list_messages (list_id, user_id, body) values (p_list, v_uid, v_body)
@@ -144,12 +149,11 @@ begin
 end
 $$;
 
-revoke all on all functions in schema public from public, anon;
-revoke all on public.list_messages from anon;
-revoke insert, update, delete, truncate on public.list_messages from authenticated;
-grant execute on function
+-- Server only, like everything else (see SECURITY.md): the browser never calls these directly.
+revoke all on public.list_messages from anon, authenticated;
+revoke all on function
   public.send_message(uuid, text),
   public.delete_message(bigint),
   public.list_messages_of(uuid, int),
   public.my_lists()
-to authenticated;
+from public, anon, authenticated;
